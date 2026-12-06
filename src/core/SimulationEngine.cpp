@@ -86,6 +86,10 @@ bool SimulationEngine::initialize(const std::string& state_filepath) {
     compute_tick_duration_ms_ = 0.0;
     io_tick_duration_ms_ = 0.0;
 
+    if (plugin_manager_) {
+        plugin_manager_->set_integrator_type(config_mgr.getIntegratorMethod());
+    }
+
     LOG_INFO("Simulation initialized successfully", "SimulationEngine");
     return true;
 }
@@ -339,6 +343,36 @@ bool SimulationEngine::validate_simulation_state(const state_vector::GeneralStat
     }
 
     return true;
+}
+
+std::string SimulationEngine::get_integrator_type_name() const {
+    if (!plugin_manager_) {
+        return "unknown";
+    }
+    return plugin_manager_->get_integrator_type_name();
+}
+
+std::vector<uint8_t> SimulationEngine::copy_state_buffer() const {
+    std::lock_guard<std::mutex> lock(state_mutex_);
+    return current_state_buffer_;
+}
+
+size_t SimulationEngine::plugin_count() const {
+    if (!plugin_manager_) {
+        return 0;
+    }
+    return plugin_manager_->get_plugin_count();
+}
+
+uint64_t SimulationEngine::plugin_execution_count() const {
+    if (!plugin_manager_) {
+        return 0;
+    }
+    uint64_t total = 0;
+    for (const auto& metric : plugin_manager_->get_plugin_metrics()) {
+        total += metric.execution_count;
+    }
+    return total;
 }
 
 void SimulationEngine::print_performance_metrics() const { // PERFORMANCE METRICS SHOULD NOT BE MANAGED IN THE SIMULATOR BUT IN VISUALIZATION ENGINE
