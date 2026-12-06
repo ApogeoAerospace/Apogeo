@@ -315,6 +315,35 @@ if(ENABLE_TESTING)
     # Find Google Test
     find_package(GTest CONFIG REQUIRED)
 
+    # Minimal force plugin used by the zero-resultant integration tests.
+    add_library(constant_force_plugin SHARED
+        tests/fixtures/constant_force_plugin.cpp
+    )
+    target_include_directories(constant_force_plugin PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}/src/api"
+    )
+    target_link_libraries(constant_force_plugin PRIVATE
+        nlohmann_json::nlohmann_json
+    )
+    set_target_properties(constant_force_plugin PROPERTIES
+        PREFIX ""
+        OUTPUT_NAME "constant_force_plugin"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+        LIBRARY_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+    )
+    add_custom_command(TARGET constant_force_plugin POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:constant_force_plugin>"
+                "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<TARGET_FILE_NAME:constant_force_plugin>"
+        COMMENT "Copying constant-force test plugin next to the test binaries"
+    )
+
     # Core tests
     add_executable(core_tests
         tests/test_config_manager.cpp
@@ -330,8 +359,10 @@ if(ENABLE_TESTING)
         plugins/aerodynamics/aerodynamics_module.cpp
         tests/test_flight_computer.cpp
         tests/test_example_plugin_physics.cpp
+        tests/test_zero_force_integration.cpp
         src/ipc/IpcSession.cpp
     )
+    add_dependencies(core_tests constant_force_plugin)
 
     target_link_libraries(core_tests PRIVATE
         core

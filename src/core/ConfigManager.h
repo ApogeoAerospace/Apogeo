@@ -104,6 +104,15 @@ public:
     std::string getOutputDirectory() const { return output_directory_; }
 
     /**
+     * @brief Gets the configured fixed-step integrator.
+     *
+     * Reads `mission_environment.integrator_config.method`.
+     * Accepted values are `euler`, `runge_kutta_4`, and `verlet`.
+     * @return Integrator method name.
+     */
+    std::string getIntegratorMethod() const { return integrator_method_; }
+
+    /**
      * @brief Path to the Lua flight script loaded by FlightComputerContext.
      */
     std::string flight_script_path;
@@ -158,6 +167,7 @@ private:
     std::vector<PluginConfig> plugin_configs_;
     std::string initial_state_file_;
     std::string output_directory_;
+    std::string integrator_method_;
     bool config_loaded_ = false;
 };
 

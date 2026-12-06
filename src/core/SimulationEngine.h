@@ -142,6 +142,30 @@ public:
     bool validate_simulation_state() const;
 
     /**
+     * @brief Gets the integrator selected from configuration.
+     * @return Method name (`euler`, `runge_kutta_4`, `verlet`).
+     */
+    std::string get_integrator_type_name() const;
+
+    /**
+     * @brief Copies the serialized state after the last tick.
+     * @return FlatBuffer bytes of `GeneralState`. Empty when uninitialized.
+     */
+    std::vector<uint8_t> copy_state_buffer() const;
+
+    /**
+     * @brief Gets the number of plugins loaded in this engine.
+     * @return Loaded plugin count.
+     */
+    size_t plugin_count() const;
+
+    /**
+     * @brief Gets the total number of plugin tick executions.
+     * @return Sum of per-plugin execution counters.
+     */
+    uint64_t plugin_execution_count() const;
+
+    /**
      * @brief Prints simulation and plugin performance metrics.
      */
     void print_performance_metrics() const;
