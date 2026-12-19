@@ -352,6 +352,7 @@ if(ENABLE_TESTING)
 
     apogeo_test_suite(structures_tests module_structures
         plugins/structures/tests/test_structures_module.cpp
+        plugins/structures/tests/test_structures_persistence.cpp
         plugins/structures/structures_module.cpp)
     target_include_directories(structures_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/plugins/structures")
 
@@ -376,7 +377,9 @@ if(ENABLE_TESTING)
                 "$<TARGET_FILE:propulsion>" "$<TARGET_FILE_DIR:propulsion_tests>")
     endif()
 
-    apogeo_test_suite(plugin_integration_tests integration tests/integration/test_plugin_lifecycle.cpp)
+    apogeo_test_suite(plugin_integration_tests integration
+        tests/integration/test_persistence.cpp
+        tests/integration/test_plugin_lifecycle.cpp)
     target_link_libraries(plugin_integration_tests PRIVATE core)
     add_dependencies(plugin_integration_tests propulsion)
     target_compile_definitions(plugin_integration_tests PRIVATE
