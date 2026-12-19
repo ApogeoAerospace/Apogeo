@@ -10,7 +10,7 @@ import re
 
 REQUIRED_JOBS = {
     'build-and-test', 'api-tests', 'browser-tests', 'static-analysis',
-    'code-quality', 'sanitizer-tests', 'security-checks', 'dependency-review', 'codeql',
+    'code-quality', 'sanitizer-tests', 'security-checks', 'dependency-review',
 }
 
 
@@ -81,7 +81,7 @@ def summary_gate(results, event):
             failed.append(job)
     if failed:
         raise ValueError('Failed or incomplete gates: ' + ', '.join(sorted(failed)))
-    return 'All required quality and security gates passed'
+    return 'All required gates in the CI workflow passed'
 
 
 def main():

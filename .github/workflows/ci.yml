@@ -367,14 +367,6 @@ jobs:
           comment-summary-in-pr: never
           warn-only: false
 
-  codeql:
-    name: Security / CodeQL
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-    uses: ./.github/workflows/codeql.yml
-
   api-tests:
     name: Test / Web API (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -445,14 +437,14 @@ jobs:
     name: Quality Summary
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    needs: [build-and-test, api-tests, browser-tests, static-analysis, code-quality, sanitizer-tests, security-checks, dependency-review, codeql]
+    needs: [build-and-test, api-tests, browser-tests, static-analysis, code-quality, sanitizer-tests, security-checks, dependency-review]
     if: always()
     steps:
       - name: Checkout gate implementation
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Enforce all quality and security gates
+      - name: Enforce this workflow's quality and security gates
         env:
           JOB_RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}

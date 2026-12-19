@@ -1,7 +1,11 @@
 name: CodeQL Advanced
 
 on:
-  workflow_call:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main, develop]
+  merge_group:
   workflow_dispatch:
   schedule:
     - cron: '41 16 * * 2'
@@ -30,27 +34,34 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # Keep the existing develop categories for the Ubuntu scans.
           - language: actions
             build-mode: none
             os: ubuntu-24.04
+            category: /language:actions
           - language: javascript-typescript
             build-mode: none
             os: ubuntu-24.04
+            category: /language:javascript-typescript
           - language: python
             build-mode: none
             os: ubuntu-24.04
+            category: /language:python
           - language: c-cpp
             build-mode: manual
             os: ubuntu-24.04
             triplet: x64-linux
+            category: /language:c-cpp
           - language: c-cpp
             build-mode: manual
             os: macos-15-intel
             triplet: x64-osx
+            category: /language:c-cpp/os:macos-15-intel
           - language: c-cpp
             build-mode: manual
             os: windows-2022
             triplet: x64-windows
+            category: /language:c-cpp/os:windows-2022
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -103,7 +114,7 @@ jobs:
         id: analyze
         uses: github/codeql-action/analyze@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
         with:
-          category: /language:${{ matrix.language }}/os:${{ matrix.os }}
+          category: ${{ matrix.category }}
           output: ${{ runner.temp }}/codeql-results
           upload-database: false
           # Enforce locally before uploading; fork PRs do not need upload permissions to run the gate.
@@ -117,7 +128,7 @@ jobs:
         uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4
         with:
           sarif_file: ${{ runner.temp }}/codeql-results
-          category: /language:${{ matrix.language }}/os:${{ matrix.os }}
+          category: ${{ matrix.category }}
       - name: Retain security reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

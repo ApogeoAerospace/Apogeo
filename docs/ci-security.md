@@ -1,20 +1,21 @@
 # CI layout and policy
 
-The required merge check is **Quality Summary** in **Apogeo CI Pipeline**.
-The workflow runs from the pushed branch on every push, and from GitHub's proposed
-merge commit for pull requests to main/develop or merge-queue entries.
+Require **Quality Summary** from **Apogeo CI Pipeline** and **CodeQL Security Gate**
+from **CodeQL Advanced** before merging. Both workflows run on every branch push,
+on pull requests to main/develop, and on merge-queue entries.
 
 ## Run groups
 
 | Group | Checks |
 | --- | --- |
 | Validate | JSON, Python syntax, native source whitespace |
-| Security | Secret history scan, workflow lint, PR dependency review, CodeQL |
+| Security | Secret history scan, workflow lint, PR dependency review |
 | Test / Native | Linux, macOS, Windows; Debug and Release; C++ and simulator process tests |
 | Test / Web API | One independent run per OS, not one per build configuration |
 | Test / Web browser Chromium | Required real headless Chromium smoke tests on Linux, macOS, and Windows |
 | Analyze | Focused clang-tidy diagnostics and address/undefined-behavior sanitizers |
-| Quality Summary | Requires every applicable group to pass |
+| Quality Summary | Requires every applicable group in Apogeo CI Pipeline to pass |
+| CodeQL Security Gate | Requires all six CodeQL scans to pass |
 
 All six native OS/configuration combinations belong to the single
 `build-and-test` matrix. Windows uses the Visual Studio generator; Linux and
@@ -63,10 +64,12 @@ FlatBuffers schemas are compiled by every native build rather than checked again
 with a potentially different system flatc. A shared setup action bootstraps the
 manifest-pinned vcpkg checkout and caches dependency binary packages only.
 
-CodeQL is called once by CI. Its standalone workflow supports weekly scheduled
-scans on the default branch and manual dispatch; it has no duplicate push/PR scan.
+The standalone CodeQL workflow also supports weekly scheduled scans on the
+default branch and manual dispatch.
 C++ is extracted on Linux, Intel macOS 15, and Windows Server 2022. JavaScript,
-Python, and workflow analysis run on Linux. Report categories include the OS.
+Python, and workflow analysis run on Linux. Linux scans use the existing
+`/language:<language>` categories so GitHub can compare PR results with develop.
+The macOS and Windows C++ scans each use a distinct OS-specific category.
 
 Archived directories (`tools/deprecated`, `plugins/deprecated`, `docs/deprecated`,
 and `data/deprecated`) are excluded from CodeQL source discovery and routine file
@@ -114,7 +117,7 @@ Secret scanning still covers all reachable Git history, including archived files
 ## Repository settings
 
 Protect main and develop with required pull requests, the **Quality Summary**
-check from GitHub Actions, up-to-date branches or merge queues, and restricted
+and **CodeQL Security Gate** checks from GitHub Actions, up-to-date branches or merge queues, and restricted
 bypass/direct-push permissions. Require trusted review of workflow, scanner policy,
 reviewed exceptions, dependency and test changes. Configure real maintainers in
 CODEOWNERS if using required code-owner review. Workflow files cannot apply these
