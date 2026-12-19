@@ -54,11 +54,6 @@ jobs:
             category: /language:c-cpp
           - language: c-cpp
             build-mode: manual
-            os: macos-15-intel
-            triplet: x64-osx
-            category: /language:c-cpp/os:macos-15-intel
-          - language: c-cpp
-            build-mode: manual
             os: windows-2022
             triplet: x64-windows
             category: /language:c-cpp/os:windows-2022
