@@ -10,23 +10,17 @@ on pull requests to main/develop, and on merge-queue entries.
 | --- | --- |
 | Validate | JSON, Python syntax, native source whitespace |
 | Security | Secret history scan, workflow lint, PR dependency review |
-| Test / Native | Linux, macOS, Windows; Debug and Release; C++ and simulator process tests |
+| Test / Native | C++ and simulator process tests in Debug and Release on Linux and Windows |
 | Test / Web API | One independent run per OS, not one per build configuration |
-| Test / Web browser Chromium | Required real headless Chromium smoke tests on Linux, macOS, and Windows |
+| Test / Web browser Chromium | Required headless Chromium smoke tests on Linux and Windows |
 | Analyze | Focused clang-tidy diagnostics and address/undefined-behavior sanitizers |
 | Quality Summary | Requires every applicable group in Apogeo CI Pipeline to pass |
-| CodeQL Security Gate | Requires all six CodeQL scans to pass |
+| CodeQL Security Gate | Requires all five CodeQL scans to pass |
 
-All six native OS/configuration combinations belong to the single
-`build-and-test` matrix. Windows uses the Visual Studio generator; Linux and
-macOS use Ninja. Build, CTest, artifacts, and the required aggregate result are
-shared across that matrix.
-
-macOS native, web API and browser jobs use `macos-15-intel`, matching CodeQL,
-with the `x64-osx` native triplet. GitHub's ARM64 runner pool previously cancelled
-jobs before any steps ran because no runner could acquire them. This avoids that
-specific pool; it does not guarantee runner availability. macOS coverage is Intel,
-not Apple Silicon. Infrastructure cancellations still block the quality gate.
+All four native OS/configuration combinations belong to the single
+`build-and-test` matrix. Windows uses the Visual Studio generator and Linux
+uses Ninja. Build, CTest, artifacts, and the required aggregate result are
+shared across that matrix. Infrastructure cancellations block the quality gate.
 
 Native tests have separate executables, CTest labels, CI steps and JUnit reports:
 
@@ -66,10 +60,10 @@ manifest-pinned vcpkg checkout and caches dependency binary packages only.
 
 The standalone CodeQL workflow also supports weekly scheduled scans on the
 default branch and manual dispatch.
-C++ is extracted on Linux, Intel macOS 15, and Windows Server 2022. JavaScript,
+C++ is extracted on Linux and Windows Server 2022. JavaScript,
 Python, and workflow analysis run on Linux. Linux scans use the existing
 `/language:<language>` categories so GitHub can compare PR results with develop.
-The macOS and Windows C++ scans each use a distinct OS-specific category.
+The Windows C++ scan uses its existing OS-specific category.
 
 Archived directories (`tools/deprecated`, `plugins/deprecated`, `docs/deprecated`,
 and `data/deprecated`) are excluded from CodeQL source discovery and routine file
@@ -80,7 +74,7 @@ Secret scanning still covers all reachable Git history, including archived files
 
 ## Gates
 
-- All native, Python API, and Chromium smoke tests pass on all three platforms.
+- All native, Python API, and Chromium smoke tests pass on Linux and Windows.
   Native tests time out after 120 seconds. CI installs pinned Playwright and its
   Chromium build (including Linux system libraries). Missing dependencies, launch
   failures, missing/empty browser reports, and skipped browser cases fail the gate.

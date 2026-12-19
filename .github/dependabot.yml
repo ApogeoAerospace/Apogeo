@@ -1,20 +1,18 @@
 version: 2
+multi-ecosystem-groups:
+  project-dependencies:
+    schedule:
+      interval: weekly
+    target-branch: develop
+
 updates:
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    target-branch: develop
+    patterns: ['*']
+    multi-ecosystem-group: project-dependencies
   - package-ecosystem: pip
-    directory: /tools/ci
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    target-branch: develop
-  - package-ecosystem: pip
-    directory: /tools/web_server
-    schedule:
-      interval: weekly
-    open-pull-requests-limit: 5
-    target-branch: develop
+    directories:
+      - /tools/ci
+      - /tools/web_server
+    patterns: ['*']
+    multi-ecosystem-group: project-dependencies
