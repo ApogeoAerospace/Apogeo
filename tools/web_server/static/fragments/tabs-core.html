@@ -78,12 +78,10 @@
     </div>
 
     <fieldset class="environment-fieldset">
-        <legend>🌍 Environment · Gravity</legend>
+        <legend>Gravity</legend>
         <p class="field-hint">
-            These values are written to <code>GeneralState.gravity</code> (and the output CSV). The core
-            does not apply gravity to the dynamics: a plugin has to. The Example Plugin does it with
-            <code>apply_gravity</code> using this vector; the Environment module uses its own model and
-            ignores it.
+            These values are stored in <code>GeneralState.gravity</code> and the output CSV.
+            To apply this vector as a force, enable the Example Plugin and turn on Apply Gravity.
         </p>
 
         <div class="form-row">

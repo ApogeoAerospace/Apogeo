@@ -217,8 +217,7 @@ class BrowserSmokeTests(ApiTestCase):
         self.open_tab(page, "physics")
         notice = page.locator("#gravity-notice")
         page.wait_for_function("() => document.getElementById('gravity-notice').textContent.length > 0")
-        self.assertIn("nothing applies it", notice.inner_text())
-        self.assertIn("not built", notice.inner_text())
+        self.assertIn("no enabled plugin applies it", notice.inner_text())
 
         page.uncheck("#enable-gravity")
         page.wait_for_function("() => document.getElementById('gravity-notice').textContent.includes('Gravity is off')")
@@ -235,15 +234,14 @@ class BrowserSmokeTests(ApiTestCase):
         page.wait_for_function(
             "() => document.getElementById('gravity-notice').textContent.includes('applied by example_plugin')")
 
-    def test_gravity_applied_twice_is_warned_in_the_panel(self):
+    def test_environment_does_not_conflict_with_example_plugin_gravity(self):
         self.build_environment_library()
         page = self.open_page()
         self.open_tab(page, "plugins")
-        # The module explains its limitation on its own card.
-        self.assertIn("does not read any parameters",
+        self.assertIn("does not apply gravity",
                       page.locator('[data-plugin-id="environment"].plugin-card .plugin-note').inner_text())
 
-        self.toggle_in_ui(page, "environment")
+        self.assertTrue(self.backend_enabled("environment"))
         self.toggle_in_ui(page, "example_plugin")
         box = page.locator('input[data-action="param"][data-key="apply_gravity"]')
         with page.expect_response("**/api/plugins/example_plugin/parameters"):
@@ -252,35 +250,43 @@ class BrowserSmokeTests(ApiTestCase):
 
         self.open_tab(page, "physics")
         page.wait_for_function(
-            "() => document.getElementById('gravity-notice').textContent.includes('more than one plugin')")
+            "() => document.getElementById('gravity-notice').textContent.includes('applied by example_plugin')")
 
         page.uncheck("#enable-gravity")
         page.wait_for_function(
-            "() => document.getElementById('gravity-notice').textContent.includes('more than one plugin')")
+            "() => document.getElementById('gravity-notice').textContent.includes('Gravity is off')")
         self.assertEqual(self.problems, [])
 
-    def test_environment_module_alone_explains_it_ignores_the_vector(self):
+    def test_environment_module_alone_leaves_gravity_unapplied(self):
         self.build_environment_library()
         page = self.open_page()
-        self.open_tab(page, "plugins")
-        self.toggle_in_ui(page, "environment")
+        self.assertTrue(self.backend_enabled("environment"))
         self.open_tab(page, "physics")
         page.wait_for_function(
-            "() => document.getElementById('gravity-notice').textContent.includes('own gravity model')")
+            "() => document.getElementById('gravity-notice').textContent.includes('no enabled plugin applies it')")
         page.uncheck("#enable-gravity")
         page.wait_for_function(
-            "() => document.getElementById('gravity-notice').textContent.includes('cannot be switched off')")
+            "() => document.getElementById('gravity-notice').textContent.includes('Gravity is off')")
 
-    def test_template_applies_gravity_and_reports_skipped_plugins(self):
+    def test_template_applies_gravity_with_the_example_plugin(self):
         page = self.open_page()
         page.click('.template-card[data-template="suborbital"]')
-        # suborbital asks for the Environment module, which is not built in this tree.
         page.wait_for_function(
-            "() => document.getElementById('status').textContent.includes('not built and were skipped')")
-        self.assertIn("Environment", page.locator("#status").inner_text())
+            "() => document.getElementById('gravity-notice').textContent.includes('applied by example_plugin')")
+        self.assertTrue(self.backend_enabled("example_plugin"))
+        self.assertTrue(self.plugin("example_plugin")["parameters"]["apply_gravity"])
         self.assertEqual(page.input_value("#gravity-magnitude"), "9.81")
         self.assertEqual(page.input_value("#gravity-dir-z"), "-1")
         self.assertFalse(self.backend_enabled("environment"))
+
+    def test_template_reports_a_missing_gravity_plugin(self):
+        (self.tmp / "build" / "bin" / "plugins" / lib_filename("example_plugin")).unlink()
+        page = self.open_page()
+        page.click('.template-card[data-template="suborbital"]')
+        page.wait_for_function(
+            "() => document.getElementById('status').textContent.includes('not built and were skipped')")
+        self.assertIn("Example Plugin", page.locator("#status").inner_text())
+        self.assertFalse(self.backend_enabled("example_plugin"))
 
     def test_run_from_ui_sends_environment_gravity_and_shows_log(self):
         page = self.open_page()

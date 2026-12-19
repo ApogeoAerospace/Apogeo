@@ -36,12 +36,13 @@ const Templates = {
                         mass: 1000.0
                     },
                     plugins: {
-                        enabled: ["environment"],
+                        enabled: ["example_plugin"],
                         overrides: {
-                            environment: {
-                                enable_atmospheric_model: false,
-                                enable_wind_effects: false,
-                                enable_gravity_variation: true
+                            example_plugin: {
+                                apply_gravity: true,
+                                gravity_scale: 1.0,
+                                drag_coefficient: 0.0,
+                                enable_state_nudge: false
                             }
                         }
                     }
@@ -250,7 +251,7 @@ const Templates = {
      * Apply a template's plugin set through the backend registry.
      *
      * The backend applies the whole set atomically and skips plugins that are not
-     * built, so a template that asks for the Environment module still loads on a
+     * built, so a template that asks for a missing plugin still loads on a
      * checkout where that module does not exist yet; the user is told what was skipped.
      */
     async applyPluginPreset(pluginConfig) {

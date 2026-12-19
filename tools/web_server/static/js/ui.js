@@ -336,10 +336,7 @@ const UI = {
     /**
      * Render the gravity notice under the gravity inputs.
      *
-     * Gravity only affects a trajectory when an enabled plugin applies it, either from the
-     * vector in the state ("state_vector", e.g. the Example Plugin) or with its own model
-     * ("own_model", the Environment module). The notice explains which case applies, and
-     * warns when gravity would be missing or applied twice.
+     * Show which enabled plugins apply the gravity vector from the simulation state.
      *
      * @param {Object|null} env  Response of GET /api/environment (null = unknown)
      */
@@ -359,37 +356,24 @@ const UI = {
         const gravity = this.getFormConfig().environment.gravity;
         const wantsGravity = gravity.enabled && gravity.magnitude > 0;
         const providers = env.gravity_providers || [];
-        const ownModel = providers.filter(p => p.mode === 'own_model').map(p => p.id);
-        const fromState = providers.filter(p => p.mode === 'state_vector').map(p => p.id);
 
         const show = (kind, text) => {
             notice.classList.add(kind);
             notice.textContent = text;
         };
 
-        if (providers.length > 1) {
+        if (!wantsGravity) {
+            show('info', 'Gravity is off. The simulation state uses a zero gravity vector.');
+        } else if (providers.length > 1) {
             show('warning',
                 `Gravity is applied by more than one plugin (${providers.map(p => p.id).join(', ')}): ` +
                 'their forces add up and the vehicle falls too fast. Keep only one.');
-        } else if (ownModel.length && !wantsGravity) {
-            show('warning',
-                `Gravity is off here, but ${ownModel.join(', ')} applies its own gravity model and cannot be ` +
-                'switched off from the panel. Disable that plugin to remove gravity.');
-        } else if (ownModel.length) {
-            show('info',
-                `${ownModel.join(', ')} applies its own gravity model (about 9.8 m/s² toward the ground). ` +
-                'The magnitude and direction above are only written to the simulation state and the CSV.');
-        } else if (fromState.length && wantsGravity) {
-            show('info', `Gravity is applied by ${fromState.join(', ')} using the vector above.`);
-        } else if (!wantsGravity) {
-            show('info', 'Gravity is off: nothing will accelerate the vehicle downwards.');
+        } else if (providers.length === 1) {
+            show('info', `Gravity is applied by ${providers[0].id} using the vector above.`);
         } else {
             show('warning',
-                env.environment_plugin && !env.environment_plugin.available
-                    ? 'Gravity is enabled, but nothing applies it: the Environment module is not built in this checkout. '
-                      + 'Enable the Example Plugin and turn on "Apply Gravity" to see it in action.'
-                    : 'Gravity is enabled, but no enabled plugin applies it. Enable the Environment module '
-                      + 'or the Example Plugin with "Apply Gravity".');
+                'Gravity is enabled, but no enabled plugin applies it. ' +
+                'Enable the Example Plugin and turn on "Apply Gravity".');
         }
     },
 

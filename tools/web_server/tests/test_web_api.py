@@ -205,6 +205,7 @@ class PluginToggleTests(ApiTestCase):
         self.assertEqual(defaults.read_bytes(), before)
 
     def test_enabling_unbuilt_plugin_is_rejected_and_state_unchanged(self):
+        self.assertTrue(self.plugin("environment")["default_enabled"])
         status, body, _ = self.api("POST", "/api/plugins/environment/toggle", {"enabled": True})
         self.assertEqual(status, 409)
         self.assertEqual(body["code"], "library_not_found")
@@ -297,6 +298,7 @@ class SimulationRunTests(ApiTestCase):
         self.assertTrue(sent["example_plugin"]["enabled"])
         self.assertTrue(sent["structures"]["enabled"])
         self.assertFalse(sent["aerodynamics"]["enabled"])
+        self.assertFalse(sent["environment"]["enabled"])
         # library paths reach the simulator as real files, not source directories
         self.assertTrue(Path(sent["structures"]["library_path"]).is_file())
 
@@ -389,42 +391,38 @@ class SimulationRunTests(ApiTestCase):
         self.assertEqual(job["status"], "failed")
         self.assertIn("Failed to initialize", job["error"])
 
-    def test_environment_module_applies_its_own_gravity_model(self):
+    def test_environment_module_does_not_provide_gravity(self):
         self.build_environment_library()
-        self.api("POST", "/api/plugins/environment/toggle", {"enabled": True})
         _, env, _ = self.api("GET", "/api/environment")
-        self.assertEqual(env["gravity_providers"], [{"id": "environment", "mode": "own_model"}])
+        self.assertEqual(env["environment_plugin"], {"available": True, "enabled": True})
+        self.assertEqual(env["gravity_providers"], [])
+        self.assertFalse(env["applies_gravity"])
         self.assertFalse(env["gravity_conflict"])
         body = self.start(self.run_config())
-        self.assertEqual(body["warnings"], [], "defaults match the module's nominal gravity")
+        self.assertEqual(len(body["warnings"]), 1)
+        self.assertIn("no enabled plugin applies it", body["warnings"][0])
 
-    def test_gravity_applied_twice_is_flagged(self):
+    def test_environment_does_not_conflict_with_example_plugin_gravity(self):
         self.build_environment_library()
         self.api("POST", "/api/plugins/environment/toggle", {"enabled": True})
         self.api("POST", "/api/plugins/example_plugin/parameters", {"parameters": {"apply_gravity": True}})
         self.api("POST", "/api/plugins/example_plugin/toggle", {"enabled": True})
 
         _, env, _ = self.api("GET", "/api/environment")
-        self.assertTrue(env["gravity_conflict"])
-        self.assertEqual(sorted(p["id"] for p in env["gravity_providers"]), ["environment", "example_plugin"])
+        self.assertFalse(env["gravity_conflict"])
+        self.assertEqual(env["gravity_providers"], [{"id": "example_plugin", "mode": "state_vector"}])
 
         body = self.start(self.run_config())
-        self.assertEqual(len(body["warnings"]), 1)
-        self.assertIn("more than one plugin", body["warnings"][0])
+        self.assertEqual(body["warnings"], [])
 
-    def test_gravity_off_cannot_switch_off_the_environment_module(self):
+    def test_gravity_off_has_no_warning_when_environment_is_enabled(self):
         self.build_environment_library()
         self.api("POST", "/api/plugins/environment/toggle", {"enabled": True})
         body = self.start(self.run_config(environment={"gravity": {"enabled": False}}))
-        self.assertEqual(len(body["warnings"]), 1)
-        self.assertIn("cannot be switched off", body["warnings"][0])
-
-    def test_custom_gravity_vector_is_flagged_as_ignored_by_the_environment_module(self):
-        self.build_environment_library()
-        self.api("POST", "/api/plugins/environment/toggle", {"enabled": True})
-        body = self.start(self.run_config(environment={"gravity": {"magnitude": 3.7}}))
-        self.assertEqual(len(body["warnings"]), 1)
-        self.assertIn("ignores them", body["warnings"][0])
+        self.assertEqual(body["warnings"], [])
+        job = self.wait_job(body["job_id"])
+        self.assertIn("environment", job["plugins"])
+        self.assertEqual(self.last_run()["initial_state"]["gravity"], {"x": 0.0, "y": 0.0, "z": 0.0})
 
     def test_plugin_parameters_reach_the_simulator_untouched(self):
         # Plugin parameters are plugin-owned: the web server must not add gravity keys.
@@ -434,11 +432,11 @@ class SimulationRunTests(ApiTestCase):
             environment={"gravity": {"magnitude": 3.7}}))["job_id"])
         self.assertEqual(job["status"], "completed", job)
         sent = {p["name"]: p for p in self.last_run()["config"]["plugins"]}
-        # default_config.json declares no parameters for it; none may be added.
-        self.assertEqual(sent["environment"]["parameters"], {})
+        self.assertEqual(sent["environment"]["parameters"], {"config_path": "data/default_config.json"})
 
     def test_environment_module_note_is_exposed(self):
-        self.assertIn("does not read any parameters", self.plugin("environment")["notes"])
+        self.assertIn("config_path", self.plugin("environment")["notes"])
+        self.assertIn("does not apply gravity", self.plugin("environment")["notes"])
         self.assertEqual(self.plugin("structures")["notes"], "")
 
     def test_failure_during_run_is_reported_instead_of_hanging(self):

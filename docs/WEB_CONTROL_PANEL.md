@@ -148,17 +148,11 @@ trajectory is affected by gravity only if an enabled plugin turns it into a forc
 | Plugin | Mode | Behaviour |
 |---|---|---|
 | `example_plugin` with `apply_gravity: true` | `state_vector` | Force = `mass × gravity × gravity_scale`, reading `GeneralState.gravity` (what the panel seeds). Needs `"type": 1`. |
-| `environment` (legacy module) | `own_model` | Computes gravity itself from the position (inverse-square, towards the Earth's centre) and **ignores** `GeneralState.gravity`. It has no switch to turn gravity off. |
+| `environment` | None | Loads mission environment configuration and returns zero force and torque. |
 
-The panel tells you which case applies and warns about the three situations that usually go
-wrong:
-
-- gravity enabled but **no plugin applies it** (nothing will fall);
-- **two plugins apply it** (forces add up, the vehicle falls twice as fast);
-- gravity "off" in the panel while an `own_model` plugin is enabled (it keeps applying it), or a
-  custom magnitude/direction that an `own_model` plugin ignores.
-
-The same checks run on the server when a run starts and are returned as `warnings` in the
+The panel warns when gravity is enabled and no plugin applies it. The Parabolic Trajectory
+template enables the Example Plugin with `apply_gravity` to use the configured vector.
+The server checks gravity providers when a run starts and reports any `warnings` in the
 `POST /api/run` response and in the job status.
 
 ### Request payload

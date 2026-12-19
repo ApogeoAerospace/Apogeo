@@ -64,12 +64,8 @@ PLUGIN_DEFINITIONS: Dict[str, Dict[str, str]] = {
     },
     "environment": {
         "display_name": "Environment",
-        "description": "Atmospheric model, wind effects, and gravity",
-        "notes": (
-            "In its current version this module does not read any parameters (its "
-            "configure step does nothing) and computes gravity with its own model, "
-            "ignoring GeneralState.gravity. Gravity cannot be switched off while it is enabled."
-        ),
+        "description": "Mission environment configuration",
+        "notes": "Loads the mission environment configuration from config_path. This module does not apply gravity.",
     },
     "programming": {
         "display_name": "Programming",
@@ -86,17 +82,8 @@ LIBRARY_EXTENSIONS: Dict[str, List[str]] = {
 PLUGIN_TYPE_SEQUENTIAL = 0
 PLUGIN_TYPE_PARALLEL = 1
 
-# How a plugin turns gravity into a force. The core only CARRIES ``GeneralState.gravity``
-# (it never applies it to the dynamics), so gravity affects a trajectory only when an
-# enabled plugin applies it, in one of two ways:
-#
-#   "state_vector"  reads GeneralState.gravity, i.e. the value seeded from the web panel.
-#   "own_model"     computes gravity itself and ignores GeneralState.gravity
-#                   (the Environment module: inverse-square law from the position).
-#
-# Two providers at once add their forces, so the vehicle would fall too fast.
+# An enabled provider reads GeneralState.gravity and converts it into force.
 GRAVITY_PROVIDERS = {
-    "environment": lambda parameters: "own_model",
     "example_plugin": lambda parameters: "state_vector" if parameters.get("apply_gravity", False) else None,
 }
 
@@ -225,7 +212,7 @@ class PluginRegistry:
             "description": metadata.get("description", f"{name} plugin"),
             "notes": metadata.get("notes", ""),
             "type": int(base.get("type", PLUGIN_TYPE_SEQUENTIAL)),
-            "enabled": bool(enabled),
+            "enabled": bool(enabled) and resolved is not None,
             "parameters": parameters,
             "default_enabled": bool(base.get("enabled", False)),
             "default_parameters": copy.deepcopy(base.get("parameters") or {}),
