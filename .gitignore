@@ -38,7 +38,7 @@ venv/
 
 # GUI temporary files
 gui_temp_*.json
-molab_gui_*.json
+apogeo_gui_*.json
 
 # OS specific
 .DS_Store
@@ -64,5 +64,7 @@ vcpkg_installed/
 /vcpkg_installed/vcpkg/compiler-file-hash-cache.json
 /vcpkg_installed/vcpkg/manifest-info.json
 /vcpkg_installed/vcpkg/status
-docs/generated/
 /Testing/Temporary
+
+# Web panel runtime state: plugin toggles/parameters chosen from the UI and temporary configs
+data/config/

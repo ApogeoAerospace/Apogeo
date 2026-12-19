@@ -15,24 +15,35 @@ const Templates = {
         // In a production system, these would be loaded from the server
         this.templates = {
             suborbital: {
-                name: "Launch - Suborbital Flight",
-                description: "Rocket launch with ascent and descent (parabolic trajectory)",
+                name: "Parabolic Trajectory",
+                description: "Pure ballistic arc under gravity (no propulsion/aero plugins)",
                 config: {
                     simulation: {
-                        time_step: 0.05,
-                        duration: 300.0,
-                        max_iterations: 6000
+                        time_step: 0.01,
+                        duration: 30.0,
+                        max_iterations: 3000
+                    },
+                    environment: {
+                        gravity: { enabled: true, magnitude: 9.81, direction: [0, 0, -1] }
                     },
                     physics: {
-                        enable_gravity: true,
-                        gravity_magnitude: 9.81,
-                        enable_atmospheric_drag: true,
+                        enable_atmospheric_drag: false,
                         integrator_type: "runge_kutta_4"
                     },
                     initial_state: {
                         position: [0.0, 0.0, 0.0],
-                        velocity: [0.0, 0.0, 150.0],
-                        mass: 50000.0
+                        velocity: [120.0, 0.0, 120.0],
+                        mass: 1000.0
+                    },
+                    plugins: {
+                        enabled: ["environment"],
+                        overrides: {
+                            environment: {
+                                enable_atmospheric_model: false,
+                                enable_wind_effects: false,
+                                enable_gravity_variation: true
+                            }
+                        }
                     }
                 }
             },
@@ -45,9 +56,10 @@ const Templates = {
                         duration: 60.0,
                         max_iterations: 600
                     },
+                    environment: {
+                        gravity: { enabled: true, magnitude: 9.81, direction: [0, 0, -1] }
+                    },
                     physics: {
-                        enable_gravity: true,
-                        gravity_magnitude: 9.81,
                         enable_atmospheric_drag: true,
                         integrator_type: "runge_kutta_4"
                     },
@@ -67,9 +79,10 @@ const Templates = {
                         duration: 120.0,
                         max_iterations: 6000
                     },
+                    environment: {
+                        gravity: { enabled: true, magnitude: 9.81, direction: [0, 0, -1] }
+                    },
                     physics: {
-                        enable_gravity: true,
-                        gravity_magnitude: 9.81,
                         enable_atmospheric_drag: true,
                         integrator_type: "runge_kutta_4"
                     },
@@ -89,9 +102,10 @@ const Templates = {
                         duration: 600.0,
                         max_iterations: 6000
                     },
+                    environment: {
+                        gravity: { enabled: true, magnitude: 9.81, direction: [0, 0, -1] }
+                    },
                     physics: {
-                        enable_gravity: true,
-                        gravity_magnitude: 9.81,
                         enable_atmospheric_drag: true,
                         integrator_type: "runge_kutta_4"
                     },
@@ -115,10 +129,20 @@ const Templates = {
         
         templateButtons.forEach(button => {
             button.addEventListener('click', () => {
+                this.setSelectedTemplate(button);
                 const templateName = button.dataset.template;
                 this.loadTemplate(templateName);
             });
         });
+    },
+
+    /**
+     * Mark the selected template button with a persistent visual state
+     */
+    setSelectedTemplate(selectedButton) {
+        const templateButtons = document.querySelectorAll('.template-card[data-template]');
+        templateButtons.forEach(button => button.classList.remove('selected'));
+        selectedButton.classList.add('selected');
     },
     
     /**
@@ -153,11 +177,12 @@ const Templates = {
         
         // Apply physics parameters
         if (config.physics) {
-            UI.setCheckboxValue('enable-gravity', config.physics.enable_gravity);
-            UI.setInputValue('gravity-magnitude', config.physics.gravity_magnitude);
             UI.setCheckboxValue('enable-drag', config.physics.enable_atmospheric_drag);
             UI.setInputValue('integrator-type', config.physics.integrator_type);
         }
+
+        // Gravity belongs to the environment domain (legacy physics.* still understood)
+        UI.setGravityFormValues(config);
         
         // Store initial state for simulation
         if (config.initial_state) {
@@ -194,9 +219,13 @@ const Templates = {
             console.log(`  Velocity: [${config.initial_state.velocity}]`);
             console.log(`  Mass: ${config.initial_state.mass} kg`);
         }
-        
-        // Note: Plugin configuration would be applied here if plugins are loaded
-        // This is handled separately in the plugins module
+
+        if (config.plugins) {
+            // Fire-and-forget on purpose: it reports its own result in the status bar.
+            this.applyPluginPreset(config.plugins);
+        } else if (window.app) {
+            window.app.refreshEnvironment();
+        }
     },
     
     /**
@@ -215,6 +244,40 @@ const Templates = {
             name: this.templates[key].name,
             description: this.templates[key].description
         }));
+    },
+
+    /**
+     * Apply a template's plugin set through the backend registry.
+     *
+     * The backend applies the whole set atomically and skips plugins that are not
+     * built, so a template that asks for the Environment module still loads on a
+     * checkout where that module does not exist yet; the user is told what was skipped.
+     */
+    async applyPluginPreset(pluginConfig) {
+        const enabled = (pluginConfig.enabled || []).map(p => String(p).toLowerCase());
+        const overrides = pluginConfig.overrides || {};
+
+        try {
+            const response = await API.applyPluginPreset(enabled, overrides);
+            if (window.app) {
+                window.app.setPlugins(response.plugins);
+            }
+
+            const skipped = response.plugins.filter(p => p.skipped).map(p => p.name);
+            if (skipped.length > 0) {
+                UI.updateStatus(
+                    `Template loaded, but these plugins are not built and were skipped: ${skipped.join(', ')}`,
+                    'warning'
+                );
+            }
+        } catch (error) {
+            console.error('Error applying plugin preset:', error);
+            UI.updateStatus(`Could not apply the template's plugins: ${error.message}`, 'error');
+        }
+
+        if (window.app) {
+            await window.app.refreshEnvironment();
+        }
     }
 };
 

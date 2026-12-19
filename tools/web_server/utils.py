@@ -1,11 +1,18 @@
 """
-Utility functions for MoLab Web Server
+Utility functions for Apogeo Web Server
 """
 import platform
 import json
+import copy
+import math
 from pathlib import Path
 from typing import Optional, Dict, Any, List
 import csv
+
+# Gravity defaults shared by the validator, the normalizer and the state seeding.
+DEFAULT_GRAVITY_MAGNITUDE = 9.81
+DEFAULT_GRAVITY_DIRECTION = (0.0, 0.0, -1.0)  # +Z is altitude in the web templates
+MAX_GRAVITY_MAGNITUDE = 50.0
 
 
 def get_simulator_path(build_dir: Path) -> Path:
@@ -18,12 +25,38 @@ def get_simulator_path(build_dir: Path) -> Path:
     Returns:
         Path to simulator executable
     """
-    bin_dir = build_dir / "bin"
-    
-    if platform.system() == "Windows":
-        return bin_dir / "simulator.exe"
-    else:
-        return bin_dir / "simulator"
+    is_windows = platform.system() == "Windows"
+    exe_name = "simulator.exe" if is_windows else "simulator"
+
+    # Common layouts seen in this repository and CMake multi-config builds.
+    candidates = [
+        build_dir / "bin" / exe_name,
+        build_dir / exe_name,
+        build_dir / "Debug" / exe_name,
+        build_dir / "Release" / exe_name,
+        build_dir / "x64-Debug" / "bin" / exe_name,
+        build_dir / "x64-Debug" / exe_name,
+        build_dir / "x64-Debug" / "Debug" / exe_name,
+        build_dir / "x64-Release" / "bin" / exe_name,
+        build_dir / "x64-Release" / exe_name,
+        build_dir / "x64-Release" / "Release" / exe_name,
+    ]
+
+    for candidate in candidates:
+        if candidate.exists() and candidate.is_file():
+            return candidate
+
+    # Fallback: search below build dir for an executable named simulator.
+    try:
+        for candidate in build_dir.rglob(exe_name):
+            if candidate.is_file():
+                return candidate
+    except OSError:
+        # Continue with remaining available paths or valid data rows.
+        pass
+
+    # Keep previous behavior as deterministic fallback when not found.
+    return build_dir / "bin" / exe_name
 
 
 def is_port_available(port: int) -> bool:
@@ -40,7 +73,7 @@ def is_port_available(port: int) -> bool:
     
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
         try:
-            s.bind(('', port))
+            s.bind(('127.0.0.1', port))
             return True
         except OSError:
             return False
@@ -172,6 +205,7 @@ def _calculate_summary_statistics(rows: List[List[Any]]) -> Dict[str, Any]:
                     dz = rows[i][5] - rows[i-1][5]  # position_z
                     total_distance += (dx**2 + dy**2 + dz**2)**0.5
                 except (IndexError, TypeError):
+                    # Continue with remaining available paths or valid data rows.
                     pass
     
     # Build summary
@@ -246,7 +280,8 @@ def sanitize_filename(filename: str) -> str:
     """
     # Remove path separators and special characters
     import re
-    filename = Path(filename).name  # Get just the filename
+    # Accept either path syntax regardless of the server's host OS.
+    filename = filename.replace('\\', '/').rsplit('/', 1)[-1]
     filename = re.sub(r'[^\w\s\-\.]', '', filename)
     return filename
 
@@ -261,33 +296,220 @@ def validate_config(config: Dict[str, Any]) -> tuple[bool, Optional[str]]:
     Returns:
         Tuple of (is_valid, error_message)
     """
-    required_sections = ['simulation', 'physics', 'output']
+    required_sections = ['simulation']
     
     for section in required_sections:
         if section not in config:
             return False, f"Missing required section: {section}"
     
-    # Validate simulation section
+    # Validate simulation section (supports both legacy and current schema)
     sim = config['simulation']
-    if 'time_step' not in sim or not isinstance(sim['time_step'], (int, float)):
-        return False, "Invalid or missing simulation.time_step"
-    
-    if sim['time_step'] <= 0:
-        return False, "simulation.time_step must be positive"
     
     if 'duration' not in sim or not isinstance(sim['duration'], (int, float)):
         return False, "Invalid or missing simulation.duration"
     
     if sim['duration'] <= 0:
         return False, "simulation.duration must be positive"
+
+    # Legacy support: if time_step is provided, validate it and derive max_iterations compatibility.
+    if 'time_step' in sim:
+        if not isinstance(sim['time_step'], (int, float)):
+            return False, "simulation.time_step must be numeric"
+        if sim['time_step'] <= 0:
+            return False, "simulation.time_step must be positive"
+
+    if 'max_iterations' in sim:
+        if not isinstance(sim['max_iterations'], int):
+            return False, "simulation.max_iterations must be an integer"
+        if sim['max_iterations'] <= 0:
+            return False, "simulation.max_iterations must be positive"
     
-    # Validate physics section
-    physics = config['physics']
-    if 'integrator_type' not in physics:
-        return False, "Missing physics.integrator_type"
-    
-    valid_integrators = ['euler', 'runge_kutta_4', 'verlet']
-    if physics['integrator_type'] not in valid_integrators:
-        return False, f"Invalid integrator_type. Must be one of: {valid_integrators}"
-    
+    # Optional physics section validation (legacy web payload)
+    physics = config.get('physics')
+    if physics is not None:
+        if not isinstance(physics, dict):
+            return False, "physics section must be an object"
+
+        integrator_type = physics.get('integrator_type')
+        if integrator_type is not None:
+            valid_integrators = ['euler', 'runge_kutta_4', 'verlet']
+            if integrator_type not in valid_integrators:
+                return False, f"Invalid integrator_type. Must be one of: {valid_integrators}"
+
+        # Deprecated gravity fields (now owned by the environment domain).
+        if 'enable_gravity' in physics and not isinstance(physics['enable_gravity'], bool):
+            return False, "physics.enable_gravity must be a boolean"
+        if 'gravity_magnitude' in physics:
+            ok, error = _validate_gravity_magnitude(physics['gravity_magnitude'], 'physics.gravity_magnitude')
+            if not ok:
+                return False, error
+
+    # Gravity lives in the environment domain.
+    environment = config.get('environment')
+    if environment is not None:
+        if not isinstance(environment, dict):
+            return False, "environment section must be an object"
+        gravity = environment.get('gravity')
+        if gravity is not None:
+            ok, error = _validate_gravity_block(gravity)
+            if not ok:
+                return False, error
+
+    plugins = config.get('plugins')
+    if plugins is not None and not isinstance(plugins, list):
+        return False, "plugins section must be a list"
+
     return True, None
+
+
+def _validate_gravity_magnitude(value: Any, field: str) -> tuple[bool, Optional[str]]:
+    """Gravity magnitude must be a finite number in [0, MAX_GRAVITY_MAGNITUDE]."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return False, f"{field} must be a finite number"
+    if value < 0 or value > MAX_GRAVITY_MAGNITUDE:
+        return False, f"{field} must be between 0 and {MAX_GRAVITY_MAGNITUDE:g} m/s^2"
+    return True, None
+
+
+def _validate_gravity_block(gravity: Any) -> tuple[bool, Optional[str]]:
+    if not isinstance(gravity, dict):
+        return False, "environment.gravity must be an object"
+
+    if 'enabled' in gravity and not isinstance(gravity['enabled'], bool):
+        return False, "environment.gravity.enabled must be a boolean"
+
+    if 'magnitude' in gravity:
+        ok, error = _validate_gravity_magnitude(gravity['magnitude'], 'environment.gravity.magnitude')
+        if not ok:
+            return False, error
+
+    if 'direction' in gravity:
+        direction = gravity['direction']
+        valid_vector = (
+            isinstance(direction, (list, tuple)) and len(direction) == 3 and
+            all(isinstance(c, (int, float)) and not isinstance(c, bool) and math.isfinite(c) for c in direction)
+        )
+        if not valid_vector:
+            return False, "environment.gravity.direction must be [x, y, z] with finite numbers"
+        if math.sqrt(sum(float(c) ** 2 for c in direction)) == 0.0:
+            return False, "environment.gravity.direction must not be the zero vector"
+
+    return True, None
+
+
+def resolve_gravity(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Resolve the effective gravity settings of a web payload.
+
+    Gravity is owned by the environment domain: ``environment.gravity`` is the
+    current contract. The legacy ``physics.enable_gravity`` and
+    ``physics.gravity_magnitude`` fields are still accepted so older clients and
+    saved configs keep working; ``environment.gravity`` wins when both exist.
+
+    Returns:
+        Dict with ``enabled``, ``magnitude``, ``direction`` (unit vector),
+        ``vector`` (m/s^2, zero when disabled) and ``source``
+        (``environment`` or ``legacy_physics`` or ``default``).
+    """
+    enabled = True
+    magnitude = DEFAULT_GRAVITY_MAGNITUDE
+    direction = list(DEFAULT_GRAVITY_DIRECTION)
+    source = 'default'
+
+    physics = config.get('physics') if isinstance(config, dict) else None
+    if isinstance(physics, dict):
+        if 'enable_gravity' in physics:
+            enabled = bool(physics['enable_gravity'])
+            source = 'legacy_physics'
+        if 'gravity_magnitude' in physics:
+            magnitude = float(physics['gravity_magnitude'])
+            source = 'legacy_physics'
+
+    environment = config.get('environment') if isinstance(config, dict) else None
+    gravity = environment.get('gravity') if isinstance(environment, dict) else None
+    if isinstance(gravity, dict):
+        if 'enabled' in gravity:
+            enabled = bool(gravity['enabled'])
+        if 'magnitude' in gravity:
+            magnitude = float(gravity['magnitude'])
+        if 'direction' in gravity:
+            direction = [float(c) for c in gravity['direction']]
+        source = 'environment'
+
+    norm = math.sqrt(sum(c * c for c in direction)) or 1.0
+    direction = [c / norm for c in direction]
+    vector = [c * magnitude for c in direction] if enabled else [0.0, 0.0, 0.0]
+
+    return {
+        'enabled': enabled,
+        'magnitude': magnitude,
+        'direction': direction,
+        'vector': vector,
+        'source': source,
+    }
+
+
+def normalize_config_for_simulator(config: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Normalize web UI config to the current simulator config schema.
+
+    This keeps backward compatibility with legacy web payload fields while
+    producing a config accepted by the current C++ codebase.
+
+    Args:
+        config: Incoming web configuration
+
+    Returns:
+        Normalized configuration dictionary
+    """
+    normalized = copy.deepcopy(config)
+
+    simulation = normalized.setdefault('simulation', {})
+    duration = float(simulation.get('duration', 100.0))
+
+    # Current schema uses max_iterations. If legacy time_step is available,
+    # always derive max_iterations from duration/time_step to keep duration
+    # and end-conditions consistent with UI changes.
+    time_step = simulation.get('time_step')
+    if isinstance(time_step, (int, float)) and time_step > 0:
+        simulation['max_iterations'] = max(1, int(duration / float(time_step)))
+    elif 'max_iterations' not in simulation:
+        simulation['max_iterations'] = 10000
+
+    # Keep duration/logging fields expected by current ConfigManager.
+    simulation.setdefault('enable_logging', True)
+    simulation.setdefault('log_file', 'logs/apogeo_web.log')
+    simulation.setdefault('log_level', 'INFO')
+
+    # Legacy output block -> current root output_directory.
+    output = normalized.get('output')
+    if isinstance(output, dict) and output.get('output_directory'):
+        normalized['output_directory'] = output['output_directory']
+    normalized.setdefault('output_directory', 'output/')
+
+    # Legacy physics.integrator_type -> current mission_environment.integrator_config.method.
+    physics = normalized.get('physics')
+    if isinstance(physics, dict) and physics.get('integrator_type'):
+        mission_environment = normalized.setdefault('mission_environment', {})
+        integrator_config = mission_environment.setdefault('integrator_config', {})
+        integrator_config['method'] = physics['integrator_type']
+
+    # Gravity belongs to the environment domain. Keep one canonical block; the web
+    # server seeds the effective vector into GeneralState.gravity. Plugin parameters
+    # are plugin-owned (docs/CONFIG_REFERENCE.md), so nothing is injected into them.
+    gravity = resolve_gravity(normalized)
+    environment = normalized.get('environment')
+    if not isinstance(environment, dict):
+        environment = normalized['environment'] = {}
+    environment['gravity'] = {
+        'enabled': gravity['enabled'],
+        'magnitude': gravity['magnitude'],
+        'direction': gravity['direction'],
+    }
+
+    # Ensure ipc block exists for IPC mode throttling defaults.
+    ipc = normalized.setdefault('ipc', {})
+    ipc.setdefault('tick_event_interval', 50)
+    ipc.setdefault('telemetry_interval_ticks', 5)
+
+    return normalized

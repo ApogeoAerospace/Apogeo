@@ -14,7 +14,7 @@
  * @brief Implementation of result export and asynchronous output writing.
  */
 
-using namespace MoLab;
+using namespace Apogeo;
 
 OutputManager& OutputManager::getInstance() {
   static OutputManager instance;
@@ -27,7 +27,8 @@ OutputManager::~OutputManager() noexcept {
       finalizeOutput();
     }
   } catch (const std::exception&) {
-    // Destructor must not throw
+    // Destructor must not throw.
+    return;
   }
 }
 
@@ -82,12 +83,7 @@ void OutputManager::initializeOutput(const std::string& run_name) {
     std::string csv_path = output_dir_ + "/" + run_name_ + ".csv";
     csv_file_ = std::make_unique<std::ofstream>(csv_path);
     if (csv_file_->is_open()) {
-      *csv_file_ << "tick,simulation_time,utc_time,position_x,position_y,position_z,"
-                 << "velocity_x,velocity_y,velocity_z,"
-                 << "orientation_x,orientation_y,orientation_z,orientation_w,"
-                 << "atm_density,atm_pressure,atm_temperature,"
-                 << "gravity_x,gravity_y,gravity_z,"
-                 << "wind_velocity_x,wind_velocity_y,wind_velocity_z\n";
+      writeCSVHeader();
       LOG_INFO("CSV output initialized: " + csv_path, "OutputManager");
       LOG_INFO("Simulation start UTC: " + time_manager.getStartUTCString(), "OutputManager");
     } else {
@@ -149,9 +145,9 @@ void OutputManager::initializeOutput(const std::string& run_name) {
   {
     std::lock_guard<std::mutex> queue_lock(queue_mutex_);
     pending_points_.clear();
+    writer_running_ = true;
   }
 
-  writer_running_.store(true);
   writer_thread_ = std::thread(&OutputManager::writerLoop, this);
 
   LOG_INFO("OutputManager initialized for run: " + run_name_, "OutputManager");
@@ -201,7 +197,11 @@ void OutputManager::finalizeOutput() {
     return;
   }
 
-  writer_running_.store(false);
+  {
+    // Change the wait predicate under the same lock to prevent a lost stop wakeup.
+    std::lock_guard<std::mutex> queue_lock(queue_mutex_);
+    writer_running_ = false;
+  }
   queue_cv_.notify_all();
   if (writer_thread_.joinable()) {
     writer_thread_.join();
@@ -494,13 +494,13 @@ void OutputManager::writerLoop() {
     std::function<void(const SimulationDataPoint&, int)> telemetry_callback;
     {
       std::unique_lock<std::mutex> lock(queue_mutex_);
-      queue_cv_.wait(lock, [this]() { return !writer_running_.load() || !pending_points_.empty(); });
+      queue_cv_.wait(lock, [this]() { return !writer_running_ || !pending_points_.empty(); });
 
-      if (!writer_running_.load() && pending_points_.empty()) {
-        return;
+      if (!writer_running_ && pending_points_.empty()) {
+        break;
       }
 
-      pending = std::move(pending_points_.front());
+      pending = pending_points_.front();
       pending_points_.pop_front();
     }
 
@@ -534,6 +534,7 @@ void OutputManager::writerLoop() {
         telemetry_callback(pending.point, pending.tick);
       } catch (...) {
         // Telemetry callback must not break async output writer.
+        continue;
       }
     }
   }

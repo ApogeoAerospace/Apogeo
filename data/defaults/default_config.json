@@ -1,21 +1,27 @@
 {
     "simulation": {
         "duration": 100.0,
-        "max_iterations": 10,
+        "max_iterations": 100.0,
         "enable_logging": true,
-        "log_file": "logs/molab.log",
+        "log_file": "logs/apogeo.log",
         "log_level": "INFO"
     },
     "plugins": [
         {
             "name": "example_plugin",
-            "type": 0,
+            "type": 1,
             "library_path": "plugins/example_plugin",
             "enabled": false,
             "parameters": {
-                "use_host_logger": false,
-                "step_size": 1.0,
-                "debug_output": false
+                "use_host_logger": true,
+                "debug_output": false,
+                "log_interval_ticks": 100,
+                "apply_gravity": false,
+                "gravity_scale": 1.0,
+                "drag_coefficient": 0.0,
+                "reference_area": 0.5,
+                "enable_state_nudge": false,
+                "step_size": 1.0
             }
         },
         {
@@ -23,9 +29,27 @@
             "type": 1,
             "library_path": "plugins/structures",
             "enabled": true,
-            "parameters": {
-                "use_host_logger": true,
-                "debug_output": true
+          "parameters": {
+            "use_host_logger": true,
+            "debug_output": true
+          }
+        },
+        {
+          "name": "aerodynamics",
+          "type": 1,
+          "library_path": "plugins/aerodynamics",
+          "enabled": false,
+          "parameters": {
+
+            }
+        },
+        {
+          "name": "propulsion",
+          "type": 1,
+          "library_path": "plugins/propulsion",
+          "enabled": false,
+          "parameters": {
+            "engine_curves_path": "data/propulsion/engine_curves.csv"
             }
         },
         {
@@ -63,6 +87,9 @@
         "enable_nan_checks": true
     },
     "vehicle_models": {
+        "flight_computer": {
+            "script_path": "scripts/vuelo_test.lua"
+        },
         "aero_database": {
             "type": "lookup_table",
             "source": {

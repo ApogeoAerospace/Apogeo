@@ -2,7 +2,7 @@
 
 \page state_vector_model State Vector Model
 
-This page describes the serialized simulation state model used by MoLab.
+This page describes the serialized simulation state model used by Apogeo.
 The model is defined in `src/schemas/state_vector.fbs` and generated to C++.
 
 ## Namespace
@@ -56,4 +56,6 @@ All generated types are under `state_vector`.
 
 - `GeneralState` is the root schema type (`root_type GeneralState`).
 - The schema is consumed by core modules such as `InitialStateLoader`,
-  `PhysicsIntegrator`, `PluginManager`, and `SimulationEngine`.
+  `PhysicsIntegrator`, and `SimulationEngine`.
+- `gravity` is part of the serialized state and is preserved by the runtime
+  when state buffers are rebuilt; it is not owned by `PluginManager`.

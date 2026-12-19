@@ -9,6 +9,7 @@
 #include "ConfigManager.h"
 #include "OutputManager.h"
 #include "TimeManager.h"
+#include "../FlightComputerContext.h"
 #include "state_vector_generated.h"
 #include "flatbuffers/flatbuffers.h"
 
@@ -17,10 +18,10 @@
  * @brief Implementation of the main simulation engine.
  */
 
-namespace MoLab {
+namespace Apogeo {
 
 SimulationEngine::SimulationEngine()
-    : plugin_manager_(std::make_unique<MoLab::PluginManager>()),
+    : plugin_manager_(std::make_unique<Apogeo::PluginManager>()),
       simulation_time_(0.0),
       iteration_count_(0),
       is_running_(false)
@@ -33,12 +34,15 @@ SimulationEngine::~SimulationEngine() noexcept {
         shutdown();
         LOG_INFO("SimulationEngine destroyed", "SimulationEngine");
     } catch (const std::exception&) {
-        // Cannot throw from destructor
+        // Cannot throw from destructor.
+        return;
     }
 }
 
 bool SimulationEngine::initialize(const std::string& state_filepath) {
     LOG_INFO("Initializing simulation with state file: " + state_filepath, "SimulationEngine");
+
+    is_shutdown_.store(false);
 
     // Initialize TimeManager with current UTC time
     auto& time_manager = TimeManager::getInstance();
@@ -65,13 +69,18 @@ bool SimulationEngine::initialize(const std::string& state_filepath) {
         current_state_buffer_.assign(buf, buf + size);
     }
 
+    const auto& config_mgr = ConfigManager::getInstance();
+    if (!config_mgr.flight_script_path.empty()) {
+        flight_computer_ = std::make_unique<FlightComputerContext>(config_mgr.flight_script_path);
+    }
+
 
     // Initialize output manager
     auto& output_manager = OutputManager::getInstance();
     output_manager.setOutputDirectory("output");
     output_manager.setOutputFormats(true, true, false); // CSV and JSON
     output_manager.setOutputInterval(5); // Optimized: Save every 5 ticks (balance speed/detail)
-    output_manager.initializeOutput("molab_simulation");    // Reset simulation state
+    output_manager.initializeOutput("apogeo_simulation");    // Reset simulation state
     simulation_time_ = 0.0;
     iteration_count_ = 0;
     last_tick_duration_ = 0.0;
@@ -145,6 +154,16 @@ void SimulationEngine::run_tick() {
     }
 
     if (delta_time > 0.0) {
+      if (flight_computer_ && flight_computer_->is_valid()) {
+          auto* state_ptr = state_vector::GetGeneralState(current_state_buffer_.data());
+          flatbuffers::FlatBufferBuilder fbb;
+          flight_computer_->update(state_ptr, fbb, static_cast<float>(delta_time));
+          const uint8_t* new_buf = fbb.GetBufferPointer();
+          uint32_t new_sz = fbb.GetSize();
+          if (new_sz > 0) {
+              current_state_buffer_.assign(new_buf, new_buf + new_sz);
+          }
+      }
       plugin_manager_->run_simulation_cycle(current_state_buffer_, delta_time);
       state = flatbuffers::GetRoot<state_vector::GeneralState>(current_state_buffer_.data());
     }
@@ -180,13 +199,13 @@ void SimulationEngine::run_tick() {
 
   auto& output_manager = OutputManager::getInstance();
   auto io_start_time = compute_end_time;
-  output_manager.recordState(state, time_manager.getSimulationTime(), time_manager.getCurrentUTC(), iteration_count_);
+  output_manager.recordState(state, time_manager.getSimulationTime(), time_manager.getCurrentUTC(), static_cast<int>(iteration_count_.load()));
   auto io_end_time = std::chrono::high_resolution_clock::now();
 
   auto compute_duration = std::chrono::duration_cast<std::chrono::microseconds>(compute_end_time - compute_start_time);
   auto io_duration = std::chrono::duration_cast<std::chrono::microseconds>(io_end_time - io_start_time);
-  compute_tick_duration_ms_ = compute_duration.count() / 1000.0;
-  io_tick_duration_ms_ = io_duration.count() / 1000.0;
+  compute_tick_duration_ms_ = static_cast<double>(compute_duration.count()) / 1000.0;
+  io_tick_duration_ms_ = static_cast<double>(io_duration.count()) / 1000.0;
   last_tick_duration_ = compute_tick_duration_ms_.load() + io_tick_duration_ms_.load();
 
   if (iteration_count_ % 5000 == 0) {
@@ -243,6 +262,11 @@ SimulationEngine::EngineStatus SimulationEngine::getStatus() const {
 }
 
 void SimulationEngine::shutdown() {
+    bool expected = false;
+    if (!is_shutdown_.compare_exchange_strong(expected, true)) {
+        return;
+    }
+
     if (is_running_) {
         LOG_INFO("Shutting down simulation", "SimulationEngine");
         is_running_ = false;
@@ -344,4 +368,4 @@ void SimulationEngine::print_performance_metrics() const { // PERFORMANCE METRIC
     }
 }
 
-} // namespace MoLab
+} // namespace Apogeo

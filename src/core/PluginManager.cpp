@@ -16,6 +16,7 @@
 #include <deque>
 #include <functional>
 #include <filesystem>
+#include <cmath>
 
 /**
  * @file PluginManager.cpp
@@ -26,7 +27,7 @@
 #include <windows.h>
 #endif
 
-namespace MoLab {
+namespace Apogeo {
 
 namespace {
 
@@ -242,7 +243,7 @@ PluginManager::~PluginManager() {
     shutdown();
 }
 
-bool PluginManager::load_plugin(const std::string& path, PluginType type) {
+bool PluginManager::load_plugin(const std::string& path, PluginType type, bool enable_host_logger) {
     // Mutex ya obtenido por load_plugins_from_config()
     LoadedPlugin plugin;
     plugin.type = type;
@@ -305,6 +306,16 @@ bool PluginManager::load_plugin(const std::string& path, PluginType type) {
         return false;
     }
 
+    if (plugin.set_host_services_func) {
+        if (enable_host_logger) {
+            plugin.set_host_services_func(get_stable_host_services());
+            LOG_INFO("Host logger enabled for plugin: " + normalized_path, "PluginManager");
+        } else {
+            plugin.set_host_services_func(nullptr);
+            LOG_INFO("Host logger disabled for plugin: " + normalized_path, "PluginManager");
+        }
+    }
+
     // Crear instancia del plugin
     plugin.handle = plugin.create_func();
     if (plugin.handle == nullptr) {
@@ -338,7 +349,12 @@ bool PluginManager::load_plugins_from_config() {
         }
 
         PluginType type = static_cast<PluginType>(plugin_config.type);
-        if (!load_plugin(plugin_config.library_path, type)) {
+        bool enable_host_logger = false;
+        if (plugin_config.parameters.is_object()) {
+            enable_host_logger = plugin_config.parameters.value("use_host_logger", false);
+        }
+
+        if (!load_plugin(plugin_config.library_path, type, enable_host_logger)) {
             LOG_ERROR("Failed to load plugin from config: " + plugin_config.name, "PluginManager");
             all_loaded = false;
             continue;
@@ -346,11 +362,6 @@ bool PluginManager::load_plugins_from_config() {
 
         if (!loaded_plugins_.empty()) {
             loaded_plugins_.back().name = plugin_config.name;
-        }
-
-        bool enable_host_logger = false;
-        if (plugin_config.parameters.is_object()) {
-            enable_host_logger = plugin_config.parameters.value("use_host_logger", false);
         }
 
         if (!loaded_plugins_.empty() && loaded_plugins_.back().set_host_services_func) {
@@ -397,7 +408,7 @@ void PluginManager::run_simulation_cycle(std::vector<uint8_t>& state_buffer, dou
     total_cycles_++;
     auto end_time = std::chrono::high_resolution_clock::now();
     auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time);
-    total_cycle_time_.store(total_cycle_time_.load() + duration.count() / 1000.0);
+    total_cycle_time_.store(total_cycle_time_.load() + static_cast<double>(duration.count()) / 1000.0);
 }
 
 void PluginManager::execute_sequential_plugins(std::vector<uint8_t>& state_buffer, double delta_time) {
@@ -427,7 +438,7 @@ void PluginManager::execute_sequential_plugins(std::vector<uint8_t>& state_buffe
 
         auto end_time = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time);
-        double exec_time = duration.count() / 1000.0;
+        double exec_time = static_cast<double>(duration.count()) / 1000.0;
 
         plugin->execution_count++;
         plugin->last_execution_time.store(exec_time);
@@ -475,7 +486,7 @@ void PluginManager::execute_parallel_plugins(std::vector<uint8_t>& state_buffer,
 
             auto end_time = std::chrono::high_resolution_clock::now();
             auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end_time - start_time);
-            double exec_time = duration.count() / 1000.0;
+            double exec_time = static_cast<double>(duration.count()) / 1000.0;
 
             plugin->execution_count++;
             plugin->last_execution_time.store(exec_time);
@@ -551,20 +562,20 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
         return;
     }
 
-    PhysicsState physics_state = MoLab::PhysicsIntegrator::fromFlatBuffer(current_state);
+    PhysicsState physics_state = Apogeo::PhysicsIntegrator::fromFlatBuffer(current_state);
     PhysicsState new_state = physics_integrator_->integrate(physics_state, total_force, total_torque, delta_time);
 
     flatbuffers::FlatBufferBuilder builder;
 
     // Updated kinematics
-    auto position = state_vector::Vec3(new_state.position.x(), new_state.position.y(), new_state.position.z());
-    auto velocity = state_vector::Vec3(new_state.velocity.x(), new_state.velocity.y(), new_state.velocity.z());
+    auto position = state_vector::Vec3(static_cast<float>(new_state.position.x()), static_cast<float>(new_state.position.y()), static_cast<float>(new_state.position.z()));
+    auto velocity = state_vector::Vec3(static_cast<float>(new_state.velocity.x()), static_cast<float>(new_state.velocity.y()), static_cast<float>(new_state.velocity.z()));
     auto orientation = state_vector::Quaternion(
         static_cast<float>(new_state.orientation.x()),
         static_cast<float>(new_state.orientation.y()),
         static_cast<float>(new_state.orientation.z()),
         static_cast<float>(new_state.orientation.w()));
-    auto angular_velocity = state_vector::Vec3(new_state.angular_velocity.x(), new_state.angular_velocity.y(), new_state.angular_velocity.z());
+    auto angular_velocity = state_vector::Vec3(static_cast<float>(new_state.angular_velocity.x()), static_cast<float>(new_state.angular_velocity.y()), static_cast<float>(new_state.angular_velocity.z()));
 
     // Mass and CG properties
     float total_mass = current_state->total_mass();
@@ -581,8 +592,8 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
         current_state->inertia_tensor() ? current_state->inertia_tensor()->iyz() : 0.0f
     );
 
-    // Aerodynamic data - plugins update these values in the buffer
-    // PluginManager only copies them from current state
+    // Environment and aerodynamic data are preserved from the current state
+    // while rebuilding the FlatBuffer; PluginManager does not own gravity.
     float mach_number = current_state->mach_number();
     float dynamic_pressure = current_state->dynamic_pressure();
     float angle_of_attack = current_state->angle_of_attack();
@@ -591,6 +602,12 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
     float atm_density = current_state->atm_density();
     float atm_pressure = current_state->atm_pressure();
     float atm_temperature = current_state->atm_temperature();
+    state_vector::Vec3 gravity = current_state->gravity()
+        ? state_vector::Vec3(current_state->gravity()->x(), current_state->gravity()->y(), current_state->gravity()->z())
+        : state_vector::Vec3(0.0f, 0.0f, 0.0f);
+    state_vector::Vec3 wind_velocity = current_state->wind_velocity()
+        ? state_vector::Vec3(current_state->wind_velocity()->x(), current_state->wind_velocity()->y(), current_state->wind_velocity()->z())
+        : state_vector::Vec3(0.0f, 0.0f, 0.0f);
 
     // Arrays: copy if present
     flatbuffers::Offset<flatbuffers::Vector<float>> propellant_masses_fb;
@@ -645,6 +662,8 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
     gs_builder.add_atm_density(atm_density);
     gs_builder.add_atm_pressure(atm_pressure);
     gs_builder.add_atm_temperature(atm_temperature);
+    gs_builder.add_gravity(&gravity);
+    gs_builder.add_wind_velocity(&wind_velocity);
 
     if (engines_fb.o != 0) gs_builder.add_engines(engines_fb);
     if (surface_deflections_fb.o != 0) gs_builder.add_surface_deflections(surface_deflections_fb);
@@ -659,8 +678,8 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
 
     LOG_DEBUG(
         "Physics integrated; sim_time=" + std::to_string(new_state.time) +
-        " pos=(" + std::to_string(new_state.position.x()) + ", " +
-        std::to_string(new_state.position.y()) + ", " + std::to_string(new_state.position.z()) + ")",
+        " pos=(" + std::to_string(static_cast<float>(new_state.position.x())) + ", " +
+        std::to_string(static_cast<float>(new_state.position.y())) + ", " + std::to_string(static_cast<float>(new_state.position.z())) + ")",
         "PluginManager"
     );
 }
@@ -684,6 +703,7 @@ size_t PluginManager::get_plugin_count() const {
 std::vector<std::string> PluginManager::get_loaded_plugin_names() const {
     std::lock_guard<std::mutex> lock(plugins_mutex_);
     std::vector<std::string> names;
+    names.reserve(loaded_plugins_.size());
     for (const auto& plugin : loaded_plugins_) {
         names.push_back(plugin.name.empty() ? plugin.path : plugin.name);
     }
@@ -693,6 +713,7 @@ std::vector<std::string> PluginManager::get_loaded_plugin_names() const {
 std::vector<PluginManager::PluginMetrics> PluginManager::get_plugin_metrics() const {
     std::lock_guard<std::mutex> lock(plugins_mutex_);
     std::vector<PluginMetrics> metrics;
+    metrics.reserve(loaded_plugins_.size());
 
     for (const auto& plugin : loaded_plugins_) {
         PluginMetrics metric;
@@ -701,7 +722,7 @@ std::vector<PluginManager::PluginMetrics> PluginManager::get_plugin_metrics() co
         metric.total_execution_time = plugin.total_execution_time.load();
         metric.last_execution_time = plugin.last_execution_time.load();
         metric.average_execution_time = metric.execution_count > 0 ?
-            metric.total_execution_time / metric.execution_count : 0.0;
+            metric.total_execution_time / static_cast<double>(metric.execution_count) : 0.0;
 
         metrics.push_back(metric);
     }
@@ -741,4 +762,4 @@ void PluginManager::cleanup_plugin(LoadedPlugin& plugin) {
     }
 }
 
-} // namespace MoLab
+} // namespace Apogeo

@@ -7,11 +7,11 @@
 
 /**
  * @file ConfigManager.h
- * @brief Declaration of the central MoLab configuration manager.
+ * @brief Declaration of the central Apogeo configuration manager.
  */
 
-// Main namespace for MoLab core.
-namespace MoLab {
+// Main namespace for Apogeo core.
+namespace Apogeo {
 
 /**
  * @struct PluginConfig
@@ -104,6 +104,11 @@ public:
     std::string getOutputDirectory() const { return output_directory_; }
 
     /**
+     * @brief Path to the Lua flight script loaded by FlightComputerContext.
+     */
+    std::string flight_script_path;
+
+    /**
      * @brief Replaces the current simulation configuration.
      * @param config New simulation configuration.
      */
@@ -156,4 +161,4 @@ private:
     bool config_loaded_ = false;
 };
 
-} // namespace MoLab
+} // namespace Apogeo

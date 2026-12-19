@@ -6,10 +6,10 @@
 
 /**
  * @file ConfigManager.cpp
- * @brief Implementation of the MoLab configuration manager.
+ * @brief Implementation of the Apogeo configuration manager.
  */
 
-namespace MoLab {
+namespace Apogeo {
 
 ConfigManager::ConfigManager() {
     setDefaults();
@@ -58,6 +58,12 @@ bool ConfigManager::loadConfig(const std::string& config_file) {
             output_directory_ = config_json["output_directory"];
         } else {
             output_directory_ = "output/";
+        }
+
+        // Reset before parsing so a missing section in a new config clears a previous value.
+        flight_script_path = "";
+        if (config_json.contains("vehicle_models") && config_json["vehicle_models"].contains("flight_computer")) {
+            flight_script_path = config_json["vehicle_models"]["flight_computer"]["script_path"];
         }
 
         // Validate overall consistency
@@ -136,7 +142,7 @@ void ConfigManager::setDefaults() {
     simulation_config_.simulation_duration = 100.0;
     simulation_config_.max_iterations = 10000;
     simulation_config_.enable_logging = true;
-    simulation_config_.log_file = "logs/molab.log";
+    simulation_config_.log_file = "logs/apogeo.log";
     simulation_config_.log_level = "INFO";
     simulation_config_.console_output = true;
     simulation_config_.file_output = true;
@@ -149,6 +155,7 @@ void ConfigManager::setDefaults() {
     // Default paths
     initial_state_file_ = "data/default_state.json";
     output_directory_ = "output/";
+    flight_script_path = "";
 
     // No ConfigManager logs before load.
 }
@@ -160,14 +167,14 @@ bool ConfigManager::parseSimulationConfig(const nlohmann::json& json, std::strin
             simulation_config_.simulation_duration = sim.value("duration", 100.0);
             simulation_config_.max_iterations = sim.value("max_iterations", 10000);
             simulation_config_.enable_logging = sim.value("enable_logging", true);
-            simulation_config_.log_file = sim.value("log_file", "logs/molab.log");
+            simulation_config_.log_file = sim.value("log_file", "logs/apogeo.log");
             simulation_config_.log_level = sim.value("log_level", "INFO");
         } else {
             // If section is missing, use defaults
             simulation_config_.simulation_duration = 100.0;
             simulation_config_.max_iterations = 10000;
             simulation_config_.enable_logging = true;
-            simulation_config_.log_file = "logs/molab.log";
+            simulation_config_.log_file = "logs/apogeo.log";
             simulation_config_.log_level = "INFO";
         }
 
@@ -281,4 +288,4 @@ void ConfigManager::logLoadFailure(const std::string& message) {
     logger.error(message, "ConfigManager");
 }
 
-} // namespace MoLab
+} // namespace Apogeo

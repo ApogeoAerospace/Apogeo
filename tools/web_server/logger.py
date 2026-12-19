@@ -1,5 +1,5 @@
 """
-Logging configuration for MoLab Web Server
+Logging configuration for Apogeo Web Server
 """
 import logging
 import sys
@@ -19,6 +19,7 @@ def setup_logger(name: str, level: int = logging.INFO) -> logging.Logger:
     """
     logger = logging.getLogger(name)
     logger.setLevel(level)
+    logger.propagate = False
     
     # Avoid duplicate handlers
     if logger.handlers:
