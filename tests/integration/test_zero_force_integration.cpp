@@ -58,25 +58,6 @@ constexpr double kTimeTolerance = 1e-5;
 constexpr double kAngleTolerance = 1e-4;
 constexpr double kNormTolerance = 1e-5;
 
-std::string plugin_library_path() {
-    const fs::path candidates[] = {
-        "constant_force_plugin.dll",
-        "bin/constant_force_plugin.dll",
-        "constant_force_plugin.so",
-        "bin/constant_force_plugin.so",
-        "libconstant_force_plugin.so",
-        "constant_force_plugin.dylib",
-        "bin/constant_force_plugin.dylib",
-        "libconstant_force_plugin.dylib",
-    };
-    for (const auto& candidate : candidates) {
-        if (fs::exists(candidate)) {
-            return candidate.generic_string();
-        }
-    }
-    return {};
-}
-
 json base_state(double vx, double vy, double vz, double wx, double wy, double wz) {
     return json{
         {"sim_time", 0.0},
@@ -239,9 +220,9 @@ protected:
 
         json plugins = json::array();
         if (opposite_forces) {
-            const std::string library = plugin_library_path();
-            if (library.empty()) {
-                ADD_FAILURE() << "constant_force_plugin was not built next to the tests";
+            const std::string library = APOGEO_CONSTANT_FORCE_PLUGIN;
+            if (!fs::is_regular_file(library)) {
+                ADD_FAILURE() << "Missing constant-force test plugin: " << library;
                 return nullptr;
             }
             plugins.push_back(force_plugin("force_pos", library, 250.0));
