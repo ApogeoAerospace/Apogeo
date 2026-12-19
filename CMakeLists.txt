@@ -376,10 +376,17 @@ if(ENABLE_TESTING)
                 "$<TARGET_FILE:propulsion>" "$<TARGET_FILE_DIR:propulsion_tests>")
     endif()
 
-    apogeo_test_suite(plugin_integration_tests integration tests/integration/test_plugin_lifecycle.cpp)
+    add_library(constant_force_plugin SHARED tests/fixtures/constant_force_plugin.cpp)
+    target_include_directories(constant_force_plugin PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/api")
+    target_link_libraries(constant_force_plugin PRIVATE nlohmann_json::nlohmann_json)
+
+    apogeo_test_suite(plugin_integration_tests integration
+        tests/integration/test_plugin_lifecycle.cpp
+        tests/integration/test_zero_force_integration.cpp)
     target_link_libraries(plugin_integration_tests PRIVATE core)
-    add_dependencies(plugin_integration_tests propulsion)
+    add_dependencies(plugin_integration_tests propulsion constant_force_plugin)
     target_compile_definitions(plugin_integration_tests PRIVATE
+        APOGEO_CONSTANT_FORCE_PLUGIN="$<TARGET_FILE:constant_force_plugin>"
         APOGEO_PROPULSION_PLUGIN="$<TARGET_FILE:propulsion>"
         APOGEO_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
 

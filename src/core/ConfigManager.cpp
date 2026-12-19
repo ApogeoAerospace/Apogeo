@@ -60,6 +60,15 @@ bool ConfigManager::loadConfig(const std::string& config_file) {
             output_directory_ = "output/";
         }
 
+        // Missing section keeps the fixed-step default. rtol/atol are unused.
+        integrator_method_ = "runge_kutta_4";
+        if (config_json.contains("mission_environment") && config_json["mission_environment"].is_object()) {
+            const auto& mission = config_json["mission_environment"];
+            if (mission.contains("integrator_config") && mission["integrator_config"].is_object()) {
+                integrator_method_ = mission["integrator_config"].value("method", std::string("runge_kutta_4"));
+            }
+        }
+
         // Reset before parsing so a missing section in a new config clears a previous value.
         flight_script_path = "";
         if (config_json.contains("vehicle_models") && config_json["vehicle_models"].contains("flight_computer")) {
@@ -155,6 +164,7 @@ void ConfigManager::setDefaults() {
     // Default paths
     initial_state_file_ = "data/default_state.json";
     output_directory_ = "output/";
+    integrator_method_ = "runge_kutta_4";
     flight_script_path = "";
 
     // No ConfigManager logs before load.

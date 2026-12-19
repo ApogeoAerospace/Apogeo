@@ -393,6 +393,20 @@ bool PluginManager::load_plugins_from_config() {
     return all_loaded;
 }
 
+void PluginManager::set_integrator_type(const std::string& type_name) {
+    if (!physics_integrator_) {
+        physics_integrator_ = std::make_unique<PhysicsIntegrator>();
+    }
+    physics_integrator_->setIntegratorType(type_name);
+}
+
+std::string PluginManager::get_integrator_type_name() const {
+    if (!physics_integrator_) {
+        return "unknown";
+    }
+    return physics_integrator_->getIntegratorTypeName();
+}
+
 void PluginManager::run_simulation_cycle(std::vector<uint8_t>& state_buffer, double delta_time) {
     auto start_time = std::chrono::high_resolution_clock::now();
 
@@ -551,17 +565,8 @@ void PluginManager::apply_physics_integration(std::vector<uint8_t>& state_buffer
     Vector3 total_force(plugin_force.x, plugin_force.y, plugin_force.z);
     Vector3 total_torque(plugin_torque.x, plugin_torque.y, plugin_torque.z);
 
-    // If there are no forces/torques, only advance time without rebuilding buffer
-    if (total_force.isZero() && total_torque.isZero()) {
-
-        auto* mutable_state = flatbuffers::GetMutableRoot<state_vector::GeneralState>(state_buffer.data());
-        if (mutable_state) {
-            float new_time = static_cast<float>(mutable_state->sim_time() + delta_time);
-            mutable_state->mutate_sim_time(new_time);
-        }
-        return;
-    }
-
+    // Zero resultant force and torque still leave velocity and angular velocity.
+    // Integrate so position and orientation advance with the selected stepper.
     PhysicsState physics_state = Apogeo::PhysicsIntegrator::fromFlatBuffer(current_state);
     PhysicsState new_state = physics_integrator_->integrate(physics_state, total_force, total_torque, delta_time);
 

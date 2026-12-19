@@ -167,6 +167,18 @@ public:
     bool load_plugins_from_config();
 
     /**
+     * @brief Selects the fixed-step integrator used by the simulation cycle.
+     * @param type_name Method name (`euler`, `runge_kutta_4`, `verlet`).
+     */
+    void set_integrator_type(const std::string& type_name);
+
+    /**
+     * @brief Gets the active integrator method name.
+     * @return Method name, or `unknown` when the integrator is not available.
+     */
+    std::string get_integrator_type_name() const;
+
+    /**
      * @brief Runs a complete plugin cycle and physical integration.
      * @param state_buffer Serialized state buffer.
      * @param delta_time Tick time step.
