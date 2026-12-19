@@ -1,20 +1,20 @@
 # Development and Testing Requirements for Apogeo Web Server
 
 # Testing
-pytest>=9.0.3
+pytest>=9.2.0
 pytest-cov>=7.1.0
 pytest-asyncio>=1.5.0
 
 # Code Quality
 black>=26.12.0
 flake8>=7.5.0
-mypy>=1.0.0
+mypy>=2.5.0
 pylint>=4.2.0
 
 # Type Stubs
-types-requests>=2.28.0
+types-requests>=2.33.0.20261030
 
 # Documentation
 sphinx>=6.0.0; python_version < "3.13"
 sphinx>=9.2.0; python_version >= "3.13"
-sphinx-rtd-theme>=1.2.0
+sphinx-rtd-theme>=3.1.0
