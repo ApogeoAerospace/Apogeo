@@ -145,6 +145,7 @@ add_custom_command(
 # --- Plugins ---
 
 set(PLUGIN_NAMES
+    environment
     aerodynamics
     structures
     propulsion
@@ -181,6 +182,11 @@ foreach(_plugin_name IN LISTS PLUGIN_NAMES)
         list(APPEND _plugin_private_libs
             nlohmann_json::nlohmann_json
         )
+    endif()
+
+    if(_plugin_name STREQUAL "environment")
+        list(APPEND _plugin_sources plugins/environment/environment_module.cpp)
+        list(APPEND _plugin_private_libs nlohmann_json::nlohmann_json)
     endif()
 
     if(_plugin_name STREQUAL "example_plugin")

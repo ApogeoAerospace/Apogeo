@@ -170,10 +170,8 @@ class EnvironmentHandler(BaseHandler):
         """
         Handle GET /api/environment
 
-        Gravity is applied by the Environment module (or any plugin that consumes
-        ``GeneralState.gravity``), not by the core. This endpoint reports the default
-        gravity settings and which enabled plugins will actually apply it, so the UI
-        can warn when gravity is requested but nothing applies it.
+        Report default gravity settings and enabled plugins that apply
+        ``GeneralState.gravity``.
         """
         plugins = self.registry.list_plugins()
         providers = self.registry.gravity_providers(plugins)
@@ -276,9 +274,8 @@ class SimulationHandler(BaseHandler):
             for p in config.get('plugins', []) if isinstance(p, dict)
         ]
         providers = self.registry.gravity_providers(plugin_view)
-        own_model = [p['id'] for p in providers if p['mode'] == 'own_model']
 
-        if len(providers) > 1:
+        if wants_gravity and len(providers) > 1:
             warnings.append(
                 "Gravity is applied by more than one plugin (" +
                 ", ".join(p['id'] for p in providers) +
@@ -287,21 +284,7 @@ class SimulationHandler(BaseHandler):
         elif wants_gravity and not providers:
             warnings.append(
                 "Gravity is enabled but no enabled plugin applies it. The core only carries "
-                "the gravity vector; enable the Environment module (or the Example Plugin "
-                "with apply_gravity) for it to affect the trajectory."
-            )
-
-        if own_model and not wants_gravity:
-            warnings.append(
-                f"Gravity is off in the simulation state, but {', '.join(own_model)} applies its "
-                "own gravity model and cannot be switched off from here. Disable the module to remove gravity."
-            )
-        elif own_model and wants_gravity and len(providers) == 1 and (
-                abs(gravity['magnitude'] - 9.81) > 1e-9 or
-                [round(c, 9) for c in gravity['direction']] != [0.0, 0.0, -1.0]):
-            warnings.append(
-                f"The gravity magnitude/direction you set are written to the state, but {', '.join(own_model)} "
-                "uses its own gravity model and ignores them."
+                "the gravity vector. Enable the Example Plugin with Apply Gravity to apply it."
             )
         return warnings
 

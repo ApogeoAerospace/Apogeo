@@ -53,11 +53,12 @@
             }
         },
         {
-          "name": "environment",
-          "type": 0,
-          "library_path": "plugins/environment",
-          "enabled": false,
-          "parameters": {
+            "name": "environment",
+            "type": 1,
+            "library_path": "plugins/environment",
+            "enabled": true,
+            "parameters": {
+                "config_path": "data/default_config.json"
             }
         }
     ],
